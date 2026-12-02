@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CS460 Assignment 05: WebGPU Bonus (PBR Materials)</title>
+    
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+        }
+        #renderCanvas {
+            width: 100%;
+            height: 100%;
+            touch-action: none; /* Prevents scrolling on touch devices */
+        }
+    </style>
+
+    <!-- Babylon.js Core and GLTF Loader -->
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/loaders/babylon.glTF2FileLoader.min.js"></script>
+</head>
+<body>
+
+    <canvas id="renderCanvas"></canvas>
+
+    <script type="module">
+        async function initWebGPU() {
+            const canvas = document.getElementById("renderCanvas");
+
+            // 1. Check for WebGPU support
+            if (!navigator.gpu) {
+                console.error("WebGPU not supported on this browser.");
+                alert("Your browser does not support WebGPU. Please use Chrome or Edge.");
+                return;
+            }
+
+            // 2. Initialize the WebGPU Engine
+            let engine = new BABYLON.WebGPUEngine(canvas, { antialiasing: true });
+            await engine.initAsync();
+
+            // 3. Create the Babylon Scene
+            const scene = new BABYLON.Scene(engine);
+
+            // 4. Load the PolyCam Model
+            try {
+                await BABYLON.SceneLoader.AppendAsync('', 'poly.glb', scene);
+            } catch (error) {
+                console.error("Failed to load poly.glb:", error);
+            }
+
+            // 5. Add default Camera and Lights
+            scene.createDefaultCameraOrLight(true, true, true);
+            
+            // Add a specific light so the shiny PBR material has something to reflect
+            const light = new BABYLON.HemisphericLight("light", new BABYLON.Vector3(1, 1, 0), scene);
+            light.intensity = 1.5;
+
+            scene.activeCamera.attachControl(canvas, true);
+
+            // BONUS: Here it applies a golden PBR Material to the loaded mesh using Babylon features.
+            const pbr = new BABYLON.PBRMaterial("pbr", scene);
+            
+            //Makes it look like shiny metallic gold.
+            pbr.metallic = 1.0;               //Fully metallic
+            pbr.roughness = 0.2;              //Smooth and shiny
+            pbr.albedoColor = new BABYLON.Color3(1, 0.75, 0); // Gold color
+            
+            //Instead of downloading an external HDR, use Babylon's built-in 
+            //environment helper which creates a simple studio light setup.
+            const envHelper = scene.createDefaultEnvironment({
+                createSkybox: false,
+                createGround: false
+            });
+            
+            //This gives the PBR material an environment to reflect!
+            if (envHelper && envHelper.rootMesh) {
+                pbr.reflectionTexture = scene.environmentTexture;
+            }
+
+            // Loop through ALL meshes to apply the material
+            scene.meshes.forEach((mesh) => {
+                if (mesh.getTotalVertices() > 0) {
+                    mesh.material = pbr;
+                }
+            });
+
+            // 6. Start the Render Loop
+            engine.runRenderLoop(() => {
+                scene.render();
+            });
+
+            // 7. Handle Window Resizing
+            addEventListener('resize', () => {
+                engine.resize();
+            });
+        }
+
+        // Run the initialization function
+        initWebGPU();
+    </script>
+</body>
+</html>
