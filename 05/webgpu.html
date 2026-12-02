@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CS460 Assignment 05: WebGPU with BabylonJS</title>
+    
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+        }
+        #renderCanvas {
+            width: 100%;
+            height: 100%;
+            touch-action: none; /* Prevents scrolling on touch devices */
+        }
+    </style>
+
+    <!-- Babylon.js Core and GLTF Loader -->
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/loaders/babylon.glTF2FileLoader.min.js"></script>
+</head>
+<body>
+
+    <canvas id="renderCanvas"></canvas>
+
+    <script type="module">
+        async function initWebGPU() {
+            const canvas = document.getElementById("renderCanvas");
+
+            //1. Here it checks if the browser supports WebGPU
+            if (!navigator.gpu) {
+                console.error("WebGPU not supported on this browser.");
+                alert("Your browser does not support WebGPU. Please use Chrome or Edge.");
+                return;
+            }
+
+            //2. Initialize the WebGPU Engine.
+            //Then, we pass the canvas and enable antialiasing
+            let engine = new BABYLON.WebGPUEngine(canvas, { antialiasing: true });
+            await engine.initAsync();
+
+            //3. Creates the Babylon Scene
+            const scene = new BABYLON.Scene(engine);
+
+            //4. Loads the PolyCam scanned Model as instructed by the assignment.
+            //we simply use AppendAsync to load the model into the current scene.
+            try {
+                await BABYLON.SceneLoader.AppendAsync('', 'poly.glb', scene);
+            } catch (error) {
+                console.error("Failed to load poly.glb:", error);
+            }
+
+            //5. Here it adds the default Camera and Lights.
+            //Params - (createDefaultCamera, createDefaultLight, createDefaultSkybox).
+            scene.createDefaultCameraOrLight(true, true, true);
+            
+            //Allows the user to rotate the camera with the mouse.
+            scene.activeCamera.attachControl(canvas, true);
+
+            //6. Starts the Render Loop.
+            engine.runRenderLoop(() => {
+                scene.render();
+            });
+
+            //7. Handles Window Resizing
+            addEventListener('resize', () => {
+                engine.resize();
+            });
+        }
+
+        //Runs the initialization function.
+        initWebGPU();
+    </script>
+</body>
+</html>

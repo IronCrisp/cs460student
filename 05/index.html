@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CS460 Assignment 05 - Part 3</title>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #000000;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+
+  <script src="https://mrdoob.github.io/stats.js/build/stats.min.js"></script>
+</head>
+
+<body>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { AnaglyphEffect } from 'three/addons/effects/AnaglyphEffect.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { VertexNormalsHelper } from 'three/addons/helpers/VertexNormalsHelper.js';
+    import { Pane } from 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpane.min.js';
+
+    let scene, camera, renderer, effect, controls;
+    let directionalLight, ambientLight;
+    let loader, pane, stats;
+
+    window['SCENE'] = {
+      'anaglyph': false,
+      'poly': null,
+      'blender': null,
+      'blender_helper': null,
+      'rotate_poly': false,
+      'rotate_blender': false,
+      'blender_old_material': null,
+
+      'do_rotate_poly': function () {
+        window['SCENE']['rotate_poly'] = !window['SCENE']['rotate_poly'];
+      },
+      'do_rotate_blender': function () {
+        window['SCENE']['rotate_blender'] = !window['SCENE']['rotate_blender'];
+      },
+      'change_material': function () {
+        if (!window['SCENE']['blender']) return;
+        if (!window['SCENE']['blender_old_material']) {
+          window['SCENE']['blender_old_material'] = window['SCENE']['blender'].material.clone();
+          window['SCENE']['blender'].material = new THREE.MeshNormalMaterial();
+        } else {
+          window['SCENE']['blender'].material = window['SCENE']['blender_old_material'].clone();
+          window['SCENE']['blender_old_material'] = null;
+        }
+      }
+    };
+
+    window.onload = init;
+
+    function init() {
+      //1. Main renderer.
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(window.devicePixelRatio);
+      document.body.appendChild(renderer.domElement);
+
+      //2. Anaglyph effect
+      effect = new AnaglyphEffect(renderer);
+      effect.setSize(window.innerWidth, window.innerHeight);
+
+      //3. Stats widget.
+      stats = new Stats();
+      document.body.appendChild(stats.domElement);
+
+      //4. The scene.
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x000000);
+
+      //5. Camera.
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 10000);
+      camera.position.set(0, 10, 50); 
+      camera.lookAt(0, 0, 0);
+
+      //6. ThreeJS OrbitControls.
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0, 0);
+      controls.update();
+
+      //7. Lights
+      directionalLight = new THREE.DirectionalLight(0xffffff, 3);
+      directionalLight.position.set(2.17, 41.3, 54.35);
+      scene.add(directionalLight);
+
+      ambientLight = new THREE.AmbientLight(0xffffff, 1);
+      scene.add(ambientLight);
+
+      //8. Tweakpane scene GUI panel
+      pane = new Pane();
+      var sceneui = pane.addFolder({ title: 'Scene' });
+
+      sceneui.addBinding(window.SCENE, 'anaglyph');
+      sceneui.addBinding(directionalLight.position, 'x', { min: -100, max: 100, label: 'Light X' });
+      sceneui.addBinding(directionalLight.position, 'y', { min: -100, max: 100, label: 'Light Y' });
+      sceneui.addBinding(directionalLight.position, 'z', { min: -100, max: 100, label: 'Light Z' });
+      sceneui.addBinding(directionalLight, 'intensity', { min: 0, max: 10, label: 'Intensity' });
+      sceneui.addBinding(ambientLight, 'color', { label: 'AmbientLight Color' });
+
+      //9. GLTF Loader
+      loader = new GLTFLoader();
+
+      //Loads the PolyCam Mesh.
+      loader.load(
+        'poly.glb',
+        function (gltf) {
+          var poly = gltf.scenes[0].children[0];
+
+          //Declares the scale of the polycam object, as the object
+          //has a different size compared with the Blender cleaned mesh.
+          poly.scale.set(15, 15, 15); 
+          
+          //Moves the polycam scanned model to a proper position.
+          poly.position.set(-15, 0, 0); 
+
+          scene.add(gltf.scene);
+          window.SCENE.poly = poly;
+
+          var polyui = pane.addFolder({ title: 'PolyCam Mesh' });
+          polyui.addBinding(window.SCENE.poly.material, 'wireframe');
+          polyui.addButton({ title: 'rotate!' }).on('click', () => {
+            window.SCENE.do_rotate_poly();
+          });
+        },
+        undefined,
+        function (error) {
+          console.error('Failed to load poly.glb:', error);
+        }
+      );
+
+      //Loads the Blender mesh.
+      loader.load(
+        'pochita.glb',
+        function (gltf) {
+          var blender = gltf.scenes[0].children[0];
+
+          //Scales to match the left polycam scanned object.
+          blender.scale.set(20, 20, 20); 
+
+          //Shifts to a proper position.
+          blender.position.set(15, -4, 0); 
+
+          scene.add(gltf.scene);
+          window.SCENE.blender = blender;
+
+          var helper = new VertexNormalsHelper(blender, 0.1, 'blue');
+          helper.visible = false;
+          scene.add(helper);
+          window.SCENE.blender_helper = helper;
+
+          var blenderui = pane.addFolder({ title: 'Blender Mesh' });
+          blenderui.addBinding(helper, 'visible', { label: 'Show normals!' });
+          blenderui.addButton({ title: 'Change Material' }).on('click', () => {
+            window.SCENE.change_material();
+          });
+          blenderui.addButton({ title: 'rotate!' }).on('click', () => {
+            window.SCENE.do_rotate_blender();
+          });
+        },
+        undefined,
+        function (error) {
+          console.error('Failed to load pochita.glb:', error);
+        }
+      );
+
+      //Resizes the handler.
+      window.addEventListener('resize', onResize);
+
+      //Animation starts here.
+      animate();
+    }
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      effect.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    //Quaternions for rotation.
+    const QUATERNION_BLENDER_REST = new THREE.Quaternion(); 
+    const QUATERNION_BLENDER_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+
+    //Changes PolyCam's rest to identity to 0 degrees and turn to 180 degrees.
+    const QUATERNION_POLY_REST = new THREE.Quaternion(); 
+    const QUATERNION_POLY_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      if (window.SCENE.poly) {
+        if (window.SCENE.rotate_poly) {
+          window.SCENE.poly.quaternion.slerp(QUATERNION_POLY_TURN, 0.01);
+        } else {
+          window.SCENE.poly.quaternion.slerp(QUATERNION_POLY_REST, 0.01);
+        }
+      }
+
+      if (window.SCENE.blender) {
+        if (window.SCENE.rotate_blender) {
+          window.SCENE.blender.quaternion.slerp(QUATERNION_BLENDER_TURN, 0.01);
+        } else {
+          window.SCENE.blender.quaternion.slerp(QUATERNION_BLENDER_REST, 0.01);
+        }
+        
+        if (window.SCENE.blender_helper) {
+          window.SCENE.blender_helper.update();
+        }
+      }
+
+      controls.update();
+      stats.update();
+
+      if (window.SCENE.anaglyph) {
+        effect.render(scene, camera);
+      } else {
+        renderer.render(scene, camera);
+      }
+    }
+
+  </script>
+</body>
+</html>
